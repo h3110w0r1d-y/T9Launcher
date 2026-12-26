@@ -90,7 +90,6 @@ fun LauncherPanel(
     val cardColors = CardDefaults.cardColors()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-    var searchText by remember { mutableStateOf("") }
     val context = LocalContext.current
     val lazyGridState = rememberLazyGridState()
     val focusRequester = remember { FocusRequester() }
@@ -100,7 +99,6 @@ fun LauncherPanel(
     val lastToastTime = remember { mutableLongStateOf(0L) }
 
     fun clearSearch() {
-        searchText = ""
         viewModel.searchApp("")
     }
 
@@ -182,9 +180,7 @@ fun LauncherPanel(
                         -> {
                             val number = keyEvent.nativeKeyEvent.keyCode - Key.Zero.keyCode
                             if (number in 0..9) {
-                                if (viewModel.searchApp(searchText + number) || isLoading) {
-                                    searchText += number.toString()
-                                }
+                                viewModel.searchApp(viewModel.searchText + number)
                             }
                             return@onKeyEvent true
                         }
@@ -195,10 +191,7 @@ fun LauncherPanel(
                         }
 
                         Key.Pound -> {
-                            if (searchText.isNotEmpty()) {
-                                searchText = searchText.dropLast(1)
-                            }
-                            viewModel.searchApp(searchText)
+                            viewModel.searchApp(viewModel.searchText.dropLast(1))
                             return@onKeyEvent true
                         }
 
@@ -309,7 +302,7 @@ fun LauncherPanel(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         // 搜索文本框
                         Text(
-                            text = searchText.ifEmpty { " " },
+                            text = viewModel.searchText.ifEmpty { " " },
                             modifier =
                                 Modifier
                                     .alpha(.7f)
@@ -327,15 +320,10 @@ fun LauncherPanel(
                             T9Keyboard(
                                 onClick = { text ->
                                     if (text.all { char -> char.isDigit() }) {
-                                        if (viewModel.searchApp(searchText + text) || isLoading) {
-                                            searchText += text
-                                        }
+                                        viewModel.searchApp(viewModel.searchText + text)
                                     }
                                     if (text == "delete") {
-                                        if (searchText.isNotEmpty()) {
-                                            searchText = searchText.dropLast(1)
-                                        }
-                                        viewModel.searchApp(searchText)
+                                        viewModel.searchApp(viewModel.searchText.dropLast(1))
                                     } else if (text == "setting") {
                                         if (System.currentTimeMillis() - lastToastTime.longValue > 2000) {
                                             Toast.makeText(context, enterSettingString, Toast.LENGTH_SHORT).show()

@@ -1,5 +1,8 @@
 package com.h3110w0r1d.t9launcher.model
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,7 +34,8 @@ class AppViewModel
         private val configManager: AppConfigManager,
         private val pinyinUtil: PinyinUtil,
     ) : ViewModel() {
-        private var searchText: String = ""
+        var searchText by mutableStateOf("")
+            private set
         private var isLoadingAppList: Boolean = false
         private var isAppListListenerStarted: Boolean = false
 
@@ -90,7 +94,7 @@ class AppViewModel
                 appRepository.appList.collect { appList ->
                     if (appList.isNotEmpty()) {
                         setLoadingStatus(false)
-                        searchApp(null)
+                        searchApp()
                     }
                 }
             }
@@ -126,7 +130,7 @@ class AppViewModel
         fun updateSearchConfig(config: SearchConfig) {
             viewModelScope.launch {
                 configManager.updateSearchConfig(config)
-                searchApp(null, appConfig.value.copy(search = config))
+                searchApp(config = appConfig.value.copy(search = config))
             }
         }
 
@@ -161,12 +165,12 @@ class AppViewModel
                 val currentAppList = appRepository.appList.value
                 if (currentAppList.isNotEmpty()) {
                     setLoadingStatus(false)
-                    searchApp(null)
+                    searchApp()
                 }
 
                 appRepository.updateAppInfo(false)
                 setLoadingStatus(false)
-                searchApp(null)
+                searchApp()
                 isLoadingAppList = false
             }
         }
@@ -177,7 +181,7 @@ class AppViewModel
                 withContext(Dispatchers.IO) {
                     appRepository.updateAppInfo(true)
                 }
-                searchApp(null)
+                searchApp()
                 _isRefreshing.value = false
             }
         }
@@ -185,7 +189,7 @@ class AppViewModel
         fun refreshRecentStartCounts() {
             viewModelScope.launch {
                 appRepository.refreshRecentStartCounts()
-                searchApp(null)
+                searchApp()
             }
         }
 
@@ -206,20 +210,14 @@ class AppViewModel
             _searchResultAppList.value = appInfo
         }
 
-        fun searchApp(key: String?): Boolean = searchApp(key, appConfig.value)
-
-        private fun searchApp(
-            key: String?,
-            config: AppConfig,
-        ): Boolean {
-            var key = key
-            if (key == null) {
-                key = searchText
-            }
+        fun searchApp(
+            key: String = searchText,
+            config: AppConfig = appConfig.value,
+        ) {
             if (key.isEmpty()) {
                 showDefaultAppList(config)
                 searchText = key
-                return true
+                return
             }
             val appInfo = mutableListOf<AppInfo>()
             val currentAppList = searchAppCopies()
@@ -237,13 +235,11 @@ class AppViewModel
                     appInfo.add(app)
                 }
             }
-            if (appInfo.isEmpty()) {
-                return false
-            }
+            // 加载期间也要保存输入，列表就绪后按同一份数字重搜。仅拒绝加载完成后无匹配的追加输入。
+            if (appInfo.isEmpty() && !isLoading.value && key.length > searchText.length) return
             appInfo.sortWith(searchResultComparator(config.search.sortPriority))
             _searchResultAppList.value = appInfo
             searchText = key
-            return true
         }
 
         private fun searchResultComparator(sortPriority: SearchSortPriority): Comparator<AppInfo> =
