@@ -19,7 +19,9 @@ gradle.startParameter.taskNames.forEach { taskName ->
 
 android {
     namespace = "com.h3110w0r1d.t9launcher"
+    // Compose 1.13.1 要求至少使用 Android SDK 37.1 编译。
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.h3110w0r1d.t9launcher"
@@ -97,16 +99,16 @@ kotlin {
 }
 
 dependencies {
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.constraintlayout:constraintlayout-compose:1.1.2")
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.datastore:datastore-preferences:1.2.1")
-    implementation("androidx.datastore:datastore-preferences-core:1.2.1")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
+    implementation("androidx.datastore:datastore-preferences-core:1.3.0")
     implementation("androidx.hilt:hilt-navigation-compose:1.4.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")
 
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.animation:animation-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
@@ -114,8 +116,12 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-text")
 
-    implementation("com.google.dagger:hilt-android:2.60.1")
-    ksp("com.google.dagger:hilt-compiler:2.60.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    compileOnly("com.google.errorprone:error_prone_annotations:2.50.0")
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-compiler:2.61")
+    // Hilt 2.61 间接依赖的元数据解析器只支持到 Kotlin 2.4，仅在注解处理器中对齐版本。
+    constraints {
+        add("ksp", "org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+    }
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    compileOnly("com.google.errorprone:error_prone_annotations:2.54.0")
 }
