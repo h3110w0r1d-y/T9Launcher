@@ -2,42 +2,40 @@ package com.h3110w0r1d.t9launcher.ui.screen
 
 import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.h3110w0r1d.t9launcher.R
 import com.h3110w0r1d.t9launcher.data.config.AppListStyleConfig
@@ -45,8 +43,13 @@ import com.h3110w0r1d.t9launcher.data.config.LocalAppConfig
 import com.h3110w0r1d.t9launcher.data.icon.THEMED_ICON_PACK
 import com.h3110w0r1d.t9launcher.model.LocalGlobalViewModel
 import com.h3110w0r1d.t9launcher.ui.LocalNavController
-import com.h3110w0r1d.t9launcher.ui.widget.AppItem
+import com.h3110w0r1d.t9launcher.ui.widget.AppListGuideColors
 import com.h3110w0r1d.t9launcher.ui.widget.StyleSettingCard
+import kotlin.math.roundToInt
+
+internal fun Float.dpText() = "${roundToInt()} dp"
+
+internal fun Float.spText() = "%.1f sp".format(this)
 
 @SuppressLint("RestrictedApi", "FrequentlyChangingValue")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,7 +57,6 @@ import com.h3110w0r1d.t9launcher.ui.widget.StyleSettingCard
 fun AppListStyleScreen() {
     val navController = LocalNavController.current!!
     val viewModel = LocalGlobalViewModel.current
-    val apps by viewModel.searchResultAppList.collectAsState()
     val appConfig = LocalAppConfig.current
     var showSaveDialog by remember { mutableStateOf(false) }
     val initialStyle = remember { appConfig.appListStyle }
@@ -62,6 +64,8 @@ fun AppListStyleScreen() {
     val isChanged = previewAppListConfig != appConfig.appListStyle
     val previewPack = previewAppListConfig.iconPack
     val externalPack = previewPack.isNotEmpty() && previewPack != THEMED_ICON_PACK
+    // 第三方图标包默认保留原有轮廓，单独保存圆角以免影响系统图标。
+    val radius = if (externalPack) previewAppListConfig.iconPackCornerRadius else previewAppListConfig.iconCornerRadius
     val scrollState = rememberScrollState()
 
     // 在编辑期间卸载正在使用的图标包时，仅重置该选择，保留其他未保存的调整。
@@ -136,7 +140,10 @@ fun AppListStyleScreen() {
                 IconPackSetting(iconPack = previewPack) {
                     previewAppListConfig = previewAppListConfig.copy(iconPack = it)
                 }
-                StyleSettingCard(title = stringResource(R.string.grid_columns)) {
+                StyleSettingCard(
+                    title = stringResource(R.string.grid_columns),
+                    value = previewAppListConfig.gridColumns.toString(),
+                ) {
                     Slider(
                         value = previewAppListConfig.gridColumns.toFloat(),
                         onValueChange = {
@@ -147,7 +154,11 @@ fun AppListStyleScreen() {
                         modifier = Modifier.height(20.dp),
                     )
                 }
-                StyleSettingCard(title = stringResource(R.string.app_list_height)) {
+                StyleSettingCard(
+                    title = stringResource(R.string.app_list_height),
+                    value = if (appConfig.theme.fullScreenEnabled) null else previewAppListConfig.appListHeight.dpText(),
+                    guideColor = AppListGuideColors.height,
+                ) {
                     if (appConfig.theme.fullScreenEnabled) {
                         Text(stringResource(R.string.app_list_height_auto))
                     }
@@ -161,7 +172,11 @@ fun AppListStyleScreen() {
                         modifier = Modifier.height(20.dp),
                     )
                 }
-                StyleSettingCard(title = stringResource(R.string.icon_size)) {
+                StyleSettingCard(
+                    title = stringResource(R.string.icon_size),
+                    value = previewAppListConfig.iconSize.dpText(),
+                    guideColor = AppListGuideColors.icon,
+                ) {
                     Slider(
                         value = previewAppListConfig.iconSize,
                         onValueChange = {
@@ -171,9 +186,10 @@ fun AppListStyleScreen() {
                         modifier = Modifier.height(20.dp),
                     )
                 }
-                StyleSettingCard(title = stringResource(R.string.icon_corner_radius)) {
-                    // 第三方图标包默认保留原有轮廓，单独保存圆角以免影响系统图标。
-                    val radius = if (externalPack) previewAppListConfig.iconPackCornerRadius else previewAppListConfig.iconCornerRadius
+                StyleSettingCard(
+                    title = stringResource(R.string.icon_corner_radius),
+                    value = "$radius%",
+                ) {
                     Slider(
                         value = radius.toFloat(),
                         onValueChange = {
@@ -187,8 +203,30 @@ fun AppListStyleScreen() {
                         valueRange = 0f..50f,
                         modifier = Modifier.height(20.dp),
                     )
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = previewAppListConfig.smoothIconCorners,
+                                    role = Role.Switch,
+                                    onValueChange = {
+                                        previewAppListConfig = previewAppListConfig.copy(smoothIconCorners = it)
+                                    },
+                                ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.smooth_icon_corners), modifier = Modifier.weight(1f))
+                        Switch(checked = previewAppListConfig.smoothIconCorners, onCheckedChange = null)
+                    }
                 }
-                StyleSettingCard(title = stringResource(R.string.app_name_size)) {
+                StyleSettingCard(
+                    title = stringResource(R.string.app_name_size),
+                    value = previewAppListConfig.appNameSize.spText(),
+                    guideColor = AppListGuideColors.name,
+                ) {
                     Slider(
                         value = previewAppListConfig.appNameSize,
                         onValueChange = {
@@ -198,7 +236,11 @@ fun AppListStyleScreen() {
                         modifier = Modifier.height(20.dp),
                     )
                 }
-                StyleSettingCard(title = stringResource(R.string.icon_horizon_padding)) {
+                StyleSettingCard(
+                    title = stringResource(R.string.icon_horizon_padding),
+                    value = previewAppListConfig.iconHorizonPadding.dpText(),
+                    guideColor = AppListGuideColors.horizontal,
+                ) {
                     Slider(
                         value = previewAppListConfig.iconHorizonPadding,
                         onValueChange = {
@@ -208,7 +250,11 @@ fun AppListStyleScreen() {
                         modifier = Modifier.height(20.dp),
                     )
                 }
-                StyleSettingCard(title = stringResource(R.string.icon_vertical_padding)) {
+                StyleSettingCard(
+                    title = stringResource(R.string.icon_vertical_padding),
+                    value = previewAppListConfig.iconVerticalPadding.dpText(),
+                    guideColor = AppListGuideColors.vertical,
+                ) {
                     Slider(
                         value = previewAppListConfig.iconVerticalPadding,
                         onValueChange = {
@@ -218,7 +264,11 @@ fun AppListStyleScreen() {
                         modifier = Modifier.height(20.dp),
                     )
                 }
-                StyleSettingCard(title = stringResource(R.string.row_spacing)) {
+                StyleSettingCard(
+                    title = stringResource(R.string.row_spacing),
+                    value = previewAppListConfig.rowSpacing.dpText(),
+                    guideColor = AppListGuideColors.row,
+                ) {
                     Slider(
                         value = previewAppListConfig.rowSpacing,
                         onValueChange = {
@@ -229,47 +279,7 @@ fun AppListStyleScreen() {
                     )
                 }
             }
-            Card(
-                modifier =
-                    Modifier
-                        .height(previewAppListConfig.appListHeight.dp),
-                shape =
-                    RoundedCornerShape(
-                        topStart = 20.dp,
-                        topEnd = 20.dp,
-                    ),
-                elevation =
-                    CardDefaults.cardElevation(
-                        defaultElevation = 10.dp,
-                    ),
-            ) {
-                CompositionLocalProvider(
-                    LocalAppConfig provides
-                        appConfig.copy(appListStyle = previewAppListConfig),
-                ) {
-                    Box(modifier = Modifier.padding(10.dp)) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(previewAppListConfig.gridColumns),
-                            modifier =
-                                Modifier
-                                    .fillMaxSize(),
-                        ) {
-                            items(apps.size, key = { apps[it].componentId() }) { index ->
-                                val app = apps[index]
-                                if (previewPack == appConfig.appListStyle.iconPack) {
-                                    AppItem(app = app)
-                                } else {
-                                    // 仅为预览区域加载待选图标，保存前不修改应用列表。
-                                    val icon by produceState(app.appIcon, app, previewPack) {
-                                        value = viewModel.loadPreviewIcon(app, previewPack)
-                                    }
-                                    AppItem(app = app, icon = icon)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            AppListPreview(previewAppListConfig)
         }
     }
     // 新增保存提示弹窗

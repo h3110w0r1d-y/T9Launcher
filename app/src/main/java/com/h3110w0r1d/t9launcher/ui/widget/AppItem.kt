@@ -3,9 +3,12 @@ package com.h3110w0r1d.t9launcher.ui.widget
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -37,17 +40,13 @@ import com.h3110w0r1d.t9launcher.data.icon.IconBitmap
 fun AppItem(
     app: AppInfo,
     icon: IconBitmap = app.appIcon,
-    onClick: () -> Unit = {},
-    onLongPress: (Offset) -> Unit = {},
+    iconModifier: Modifier = Modifier,
+    showGuides: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onLongPress: ((Offset) -> Unit)? = null,
 ) {
-    val currentOnClick by rememberUpdatedState(onClick)
-    val currentOnLongPress by rememberUpdatedState(onLongPress)
     val appConfig = LocalAppConfig.current
-    var scaleTarget by remember { mutableFloatStateOf(1f) }
-    val scaleState by animateFloatAsState(
-        targetValue = scaleTarget,
-        label = "AppItemScale",
-    )
+    val style = appConfig.appListStyle
     val annotatedName by app.annotatedName.collectAsState()
     val matchRange by app.matchRange.collectAsState()
     val highlightColor = colorScheme.primary
@@ -56,44 +55,51 @@ fun AppItem(
         app.updateAnnotatedName(highlightColor)
     }
 
+    // 只读预览直接跟随滑条，避免缩放和尺寸动画让标注与内容错位。
+    val itemModifier = if (onClick == null && onLongPress == null) {
+        Modifier
+    } else {
+        val currentOnClick by rememberUpdatedState(onClick)
+        val currentOnLongPress by rememberUpdatedState(onLongPress)
+        var scaleTarget by remember { mutableFloatStateOf(1f) }
+        val scaleState by animateFloatAsState(targetValue = scaleTarget, label = "AppItemScale")
+        Modifier
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onLongPress = {
+                        scaleTarget = 1.1f
+                        currentOnLongPress?.invoke(it)
+                    },
+                    onPress = {
+                        scaleTarget = 0.9f
+                        try {
+                            awaitRelease()
+                        } catch (_: Exception) {
+                            // 长按成功，这里不做处理
+                        }
+                        scaleTarget = 1f
+                    },
+                    onTap = { currentOnClick?.invoke() },
+                )
+            }.scale(scaleState)
+            .animateContentSize()
+    }
+    // 固定使用网格列宽，避免水平边距较小时，名称长短带动图标中心偏移。
     Column(
+        modifier = Modifier.fillMaxWidth().then(itemModifier),
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier =
-            Modifier
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onLongPress = {
-                            scaleTarget = 1.1f
-                            currentOnLongPress(it)
-                        },
-                        onPress = {
-                            // 在手指按下的瞬间触发
-                            scaleTarget = 0.9f
-                            try {
-                                awaitRelease()
-                            } catch (_: Exception) {
-                                // 长按成功，这里不做处理
-                            }
-                            scaleTarget = 1f
-                        },
-                        onTap = {
-                            currentOnClick()
-                        },
-                    )
-                }.scale(scaleState)
-                .animateContentSize(),
     ) {
-        Box(
-            modifier =
-                Modifier.padding(
-                    vertical = appConfig.appListStyle.iconVerticalPadding.dp,
-                    horizontal = appConfig.appListStyle.iconHorizonPadding.dp,
-                ),
-        ) {
+        val horizontal = style.iconHorizonPadding.dp
+        val vertical = style.iconVerticalPadding.dp
+        val paddingGuides = if (showGuides) Modifier.iconPaddingGuides(horizontal, vertical) else Modifier
+        Box(modifier = paddingGuides.padding(horizontal = horizontal, vertical = vertical)) {
             AppIcon(
                 icon = icon,
                 contentDescription = app.appName,
-                modifier = Modifier.width(appConfig.appListStyle.iconSize.dp),
+                modifier =
+                    iconModifier
+                        .width(style.iconSize.dp)
+                        .then(if (showGuides) Modifier.border(1.dp, AppListGuideColors.icon) else Modifier),
             )
         }
         Text(
@@ -101,12 +107,14 @@ fun AppItem(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            fontSize = appConfig.appListStyle.appNameSize.sp,
-            lineHeight = (appConfig.appListStyle.appNameSize * 1.2).sp,
+            fontSize = style.appNameSize.sp,
+            lineHeight = (style.appNameSize * 1.2).sp,
             modifier =
                 Modifier
-                    .padding(bottom = appConfig.appListStyle.rowSpacing.dp)
-                    .padding(horizontal = 4.dp),
+                    .fillMaxWidth()
+                    .padding(bottom = style.rowSpacing.dp)
+                    .padding(horizontal = 4.dp)
+                    .then(if (showGuides) Modifier.background(AppListGuideColors.name.copy(alpha = 0.24f)) else Modifier),
         )
     }
 }

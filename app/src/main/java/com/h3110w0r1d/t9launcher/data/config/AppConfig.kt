@@ -10,6 +10,7 @@ data class AppListStyleConfig(
     val iconHorizonPadding: Float = 10f,
     val iconVerticalPadding: Float = 10f,
     val iconCornerRadius: Int = 26,
+    val smoothIconCorners: Boolean = false,
     val rowSpacing: Float = 10f,
     val gridColumns: Int = 5,
     val appListHeight: Float = 210f,

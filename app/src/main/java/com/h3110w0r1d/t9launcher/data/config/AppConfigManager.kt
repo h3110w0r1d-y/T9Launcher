@@ -29,6 +29,7 @@ private object ConfigKeys {
     val iconHorizonPadding = floatPreferencesKey("icon_horizon_padding")
     val iconVerticalPadding = floatPreferencesKey("icon_vertical_padding")
     val iconCornerRadius = intPreferencesKey("icon_corner_radius")
+    val smoothIconCorners = booleanPreferencesKey("smooth_icon_corners")
     val rowSpacing = floatPreferencesKey("row_spacing")
     val gridColumns = intPreferencesKey("grid_columns")
     val appListHeight = floatPreferencesKey("app_list_height")
@@ -82,6 +83,7 @@ class AppConfigManager(
                             iconHorizonPadding = preferences[ConfigKeys.iconHorizonPadding] ?: 10f,
                             iconVerticalPadding = preferences[ConfigKeys.iconVerticalPadding] ?: 10f,
                             iconCornerRadius = preferences[ConfigKeys.iconCornerRadius] ?: 26,
+                            smoothIconCorners = preferences[ConfigKeys.smoothIconCorners] ?: false,
                             rowSpacing = preferences[ConfigKeys.rowSpacing] ?: 10f,
                             gridColumns = preferences[ConfigKeys.gridColumns] ?: 5,
                             appListHeight = preferences[ConfigKeys.appListHeight] ?: 210f,
@@ -147,6 +149,7 @@ class AppConfigManager(
             preferences[ConfigKeys.iconHorizonPadding] = config.iconHorizonPadding
             preferences[ConfigKeys.iconVerticalPadding] = config.iconVerticalPadding
             preferences[ConfigKeys.iconCornerRadius] = config.iconCornerRadius
+            preferences[ConfigKeys.smoothIconCorners] = config.smoothIconCorners
             preferences[ConfigKeys.rowSpacing] = config.rowSpacing
             preferences[ConfigKeys.gridColumns] = config.gridColumns
             preferences[ConfigKeys.appListHeight] = config.appListHeight

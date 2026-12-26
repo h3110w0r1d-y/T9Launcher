@@ -22,6 +22,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -52,6 +53,11 @@ class AppViewModel
         val isRefreshing: StateFlow<Boolean> = _isRefreshing
         private val _searchResultAppList: MutableStateFlow<List<AppInfo>> = MutableStateFlow(listOf())
         val searchResultAppList: StateFlow<List<AppInfo>> = _searchResultAppList
+
+        // 搜索无匹配时仍可预览尺寸，沿用首页的隐藏规则，不改写当前搜索结果。
+        val previewAppList = combine(searchResultAppList, appRepository.appList, appConfig) { results, apps, config ->
+            results.ifEmpty { defaultAppList(apps, config.search) }
+        }
 
         private val _hideAppList: MutableStateFlow<List<AppInfo>> = MutableStateFlow(listOf())
         val hideAppList: StateFlow<List<AppInfo>> = _hideAppList
@@ -214,21 +220,17 @@ class AppViewModel
         }
 
         fun showDefaultAppList(config: AppConfig = appConfig.value) {
-            val appInfo = mutableListOf<AppInfo>()
-            val currentAppList = searchAppCopies()
-
-            for (app in currentAppList) {
-                if (config.search.hideSystemAppEnabled && app.isSystemApp) {
-                    continue
-                }
-                if (isAppHide(app)) {
-                    continue
-                }
-                app.setMatchRange(-1, -1)
-                appInfo.add(app)
-            }
-            _searchResultAppList.value = appInfo
+            _searchResultAppList.value = defaultAppList(appRepository.appList.value, config.search)
         }
+
+        private fun defaultAppList(apps: List<AppInfo>, search: SearchConfig): List<AppInfo> =
+            buildList {
+                for (app in apps) {
+                    if (search.hideSystemAppEnabled && app.isSystemApp) continue
+                    if (app.componentId() in search.hiddenComponentIds) continue
+                    add(app.copy().apply { setMatchRange(-1, -1) })
+                }
+            }
 
         fun searchApp(
             key: String = searchText,

@@ -22,6 +22,7 @@ enum class IconKind {
     DEFAULT,
     PACK,
     MONOCHROME,
+    ADAPTIVE_PACK,
 }
 
 class IconBitmap(val bitmap: Bitmap, val kind: IconKind)
@@ -36,9 +37,9 @@ class IconManager(
         // 启动时一次载入所有图标，按显示密度限制位图尺寸，避免大图标包占用过多内存。
         val size = (context.resources.displayMetrics.density * 64).roundToInt().coerceAtMost(192)
         private val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val cacheKey = "v2|$name|$updatedAt|$size|$nightMode"
+        val cacheKey = "v3|$name|$updatedAt|$size|$nightMode"
         val pack by lazy {
-            if (name.isEmpty() || name == THEMED_ICON_PACK) null else iconPackManager.loadPack(name)
+            if (name.isEmpty() || name == THEMED_ICON_PACK) null else iconPackManager.loadPack(name, size)
         }
     }
 
@@ -98,26 +99,22 @@ class IconManager(
     }
 
     private fun renderIcon(source: Source, componentId: String, original: () -> Drawable): IconBitmap {
-        val packed = source.pack?.getIcon(componentId)
-        if (packed != null) {
-            try {
-                return IconBitmap(ImageUtil.drawable2IconBitmap(packed, source.size), IconKind.PACK)
-            } catch (_: RuntimeException) {
-                // 部分图标资源能加载但无法在位图画布上绘制，改用应用原图标。
-            }
-        }
+        val pack = source.pack
+        pack?.getIcon(componentId)?.let { return it }
         val drawable = try {
             original()
         } catch (_: PackageManager.NameNotFoundException) {
             context.packageManager.defaultActivityIcon
         }
+        pack?.createFallback(componentId, drawable)?.let { return IconBitmap(it, IconKind.PACK) }
         if (source.name == THEMED_ICON_PACK && Build.VERSION.SDK_INT >= 33 && drawable is AdaptiveIconDrawable) {
             drawable.monochrome?.let { layer ->
                 val mask = ImageUtil.monochromeBitmap(drawable, layer, source.size)
                 return IconBitmap(mask, IconKind.MONOCHROME)
             }
         }
-        return IconBitmap(ImageUtil.drawable2IconBitmap(drawable, source.size), IconKind.DEFAULT)
+        val bitmap = ImageUtil.drawable2IconBitmap(drawable, source.size)
+        return IconBitmap(bitmap, IconKind.DEFAULT)
     }
 
     fun deleteIcon(packageName: String, className: String) {

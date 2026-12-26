@@ -25,6 +25,14 @@
     <string name="row_spacing">行间距</string>
     <string name="grid_columns">每行图标数</string>
     <string name="app_list_height">应用列表高度</string>
+    <string name="preview_guides">尺寸标注</string>
+    <string name="preview_auto">自动</string>
+    <string name="preview_height">高度</string>
+    <string name="preview_icon">图标</string>
+    <string name="preview_horizontal">左右</string>
+    <string name="preview_vertical">上下</string>
+    <string name="preview_name">字号</string>
+    <string name="preview_row">行距</string>
     <string name="save_changes_message">样式已修改，是否保存？</string>
     <string name="save">保存</string>
     <string name="dont_save">不保存</string>
@@ -35,6 +43,7 @@
     <string name="keyboard_bottom_padding">底部边距</string>
     <string name="app_name_size">应用名称大小</string>
     <string name="icon_corner_radius">图标圆角大小</string>
+    <string name="smooth_icon_corners">平滑圆角</string>
     <string name="long_click_menu">长按应用图标打开菜单。</string>
     <string name="slide_delete">滑动删除键清空输入。</string>
     <string name="long_click_show_hide">长按任意数字键显示隐藏应用。</string>
