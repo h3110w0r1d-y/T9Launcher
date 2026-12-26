@@ -27,8 +27,8 @@ android {
         applicationId = "com.h3110w0r1d.t9launcher"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1008000
-        versionName = "1.8.0"
+        versionCode = 1009000
+        versionName = "1.9.0"
         vectorDrawables {
             useSupportLibrary = true
         }

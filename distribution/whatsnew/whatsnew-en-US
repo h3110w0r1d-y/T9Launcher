@@ -1,1 +1,5 @@
-1. Added support for sorting based on launch frequency over the past 7 days
+1. Use third-party icon packs, including fallback styles for apps without a dedicated icon. Android 13+ also supports themed icons.
+2. Try smooth corners and color-coded size guides in the app list preview. Icons now align across rows.
+3. Digits entered while the app list loads now trigger a search when loading finishes.
+4. Launch counts from the last 7 days are kept after app updates and reinstalls.
+5. Back gestures and the back button now use the same slide animation.
