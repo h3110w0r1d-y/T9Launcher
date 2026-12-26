@@ -15,11 +15,15 @@ import com.h3110w0r1d.t9launcher.data.config.KeyboardStyleConfig
 import com.h3110w0r1d.t9launcher.data.config.SearchConfig
 import com.h3110w0r1d.t9launcher.data.config.SearchSortPriority
 import com.h3110w0r1d.t9launcher.data.config.ThemeConfig
+import com.h3110w0r1d.t9launcher.data.icon.IconBitmap
+import com.h3110w0r1d.t9launcher.data.icon.IconPackInfo
 import com.h3110w0r1d.t9launcher.utils.PinyinUtil
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.Collator
@@ -51,6 +55,7 @@ class AppViewModel
 
         private val _hideAppList: MutableStateFlow<List<AppInfo>> = MutableStateFlow(listOf())
         val hideAppList: StateFlow<List<AppInfo>> = _hideAppList
+        private var hideAppQuery: String? = null
 
         private val collator: Collator = Collator.getInstance(Locale.CHINA)
 
@@ -92,13 +97,24 @@ class AppViewModel
             isAppListListenerStarted = true
             viewModelScope.launch {
                 appRepository.appList.collect { appList ->
-                    if (appList.isNotEmpty()) {
+                    if (appList.isNotEmpty() || !isLoading.value) {
                         setLoadingStatus(false)
                         searchApp()
+                        hideAppQuery?.let { searchHideApp(it) }
                     }
                 }
             }
+            viewModelScope.launch {
+                appConfig.map { it.appListStyle.iconPack }
+                    .distinctUntilChanged()
+                    .collect { appRepository.refreshIconsIfNeeded() }
+            }
         }
+
+        suspend fun loadIconPacks(): List<IconPackInfo> = appRepository.loadIconPacks()
+
+        suspend fun loadPreviewIcon(app: AppInfo, iconPack: String): IconBitmap =
+            appRepository.loadPreviewIcon(app, iconPack)
 
         // 简化的配置更新方法
         fun updateAppListStyle(config: AppListStyleConfig) {
@@ -150,7 +166,10 @@ class AppViewModel
          * 加载并更新应用列表
          */
         fun loadAppList() {
-            if (isLoadingAppList || !isLoading.value) {
+            if (isLoadingAppList) return
+            if (!isLoading.value) {
+                // 系统深浅色或显示密度变化重建界面时，已有列表也需要检查图标资源。
+                viewModelScope.launch { appRepository.refreshIconsIfNeeded() }
                 return
             }
 
@@ -188,6 +207,7 @@ class AppViewModel
 
         fun refreshRecentStartCounts() {
             viewModelScope.launch {
+                appRepository.refreshIconsIfNeeded()
                 appRepository.refreshRecentStartCounts()
                 searchApp()
             }
@@ -267,6 +287,7 @@ class AppViewModel
         }
 
         fun searchHideApp(key: String) {
+            hideAppQuery = key
             var key = key
             key = key.lowercase(Locale.getDefault())
             val appInfo = mutableListOf<AppInfo>()
@@ -299,7 +320,9 @@ class AppViewModel
         }
 
         fun updateStartCount(app: AppInfo) {
-            appRepository.updateStartCount(appRepository.appMap.value[app.componentId()] ?: app)
+            // 悬浮面板启动应用后会立即销毁，先记录启动，再与图标更新串行刷新排序。
+            appRepository.recordStart(app)
+            viewModelScope.launch { appRepository.refreshRecentStartCounts() }
         }
 
         fun showHideApp() {
@@ -316,19 +339,7 @@ class AppViewModel
             _searchResultAppList.value = appInfo
         }
 
-        // Matching mutates AppInfo. Each search session must own its match ranges and highlighting.
-        private fun searchAppCopies(): List<AppInfo> =
-            appRepository.appList.value.map { app ->
-                AppInfo(
-                    className = app.className,
-                    packageName = app.packageName,
-                    appName = app.appName,
-                    startCount = app.startCount,
-                    appIcon = app.appIcon,
-                    isSystemApp = app.isSystemApp,
-                    searchData = app.searchData,
-                )
-            }
+        private fun searchAppCopies(): List<AppInfo> = appRepository.appList.value.map { it.copy() }
     }
 
 val LocalGlobalViewModel =

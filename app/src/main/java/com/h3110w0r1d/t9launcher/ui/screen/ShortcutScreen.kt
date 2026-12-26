@@ -1,11 +1,9 @@
 package com.h3110w0r1d.t9launcher.ui.screen
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,7 +26,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +34,7 @@ import com.h3110w0r1d.t9launcher.R
 import com.h3110w0r1d.t9launcher.data.config.LocalAppConfig
 import com.h3110w0r1d.t9launcher.model.LocalGlobalViewModel
 import com.h3110w0r1d.t9launcher.ui.LocalNavController
+import com.h3110w0r1d.t9launcher.ui.widget.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,15 +83,13 @@ fun ShortcutScreen() {
                                 )
                             }
                             if (appInfo != null) {
-                                Image(
-                                    bitmap = appInfo.appIcon,
+                                AppIcon(
+                                    icon = appInfo.appIcon,
                                     contentDescription = appInfo.appName,
                                     modifier =
                                         Modifier
                                             .padding(start = 8.dp)
-                                            .width(42.dp)
-                                            .aspectRatio(1f)
-                                            .clip(RoundedCornerShape(percent = 26)),
+                                            .width(42.dp),
                                 )
                             }
                         }

@@ -4,6 +4,8 @@ package com.h3110w0r1d.t9launcher.data.config
  * 应用列表样式配置
  */
 data class AppListStyleConfig(
+    val iconPack: String = "",
+    val iconPackCornerRadius: Int = 0,
     val iconSize: Float = 50f,
     val iconHorizonPadding: Float = 10f,
     val iconVerticalPadding: Float = 10f,

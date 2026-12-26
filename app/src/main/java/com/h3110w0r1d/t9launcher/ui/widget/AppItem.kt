@@ -3,14 +3,11 @@ package com.h3110w0r1d.t9launcher.ui.widget
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +20,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.h3110w0r1d.t9launcher.data.app.AppInfo
 import com.h3110w0r1d.t9launcher.data.config.LocalAppConfig
+import com.h3110w0r1d.t9launcher.data.icon.IconBitmap
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppItem(
     app: AppInfo,
+    icon: IconBitmap = app.appIcon,
     onClick: () -> Unit = {},
     onLongPress: (Offset) -> Unit = {},
 ) {
@@ -92,14 +90,10 @@ fun AppItem(
                     horizontal = appConfig.appListStyle.iconHorizonPadding.dp,
                 ),
         ) {
-            Image(
-                bitmap = app.appIcon,
+            AppIcon(
+                icon = icon,
                 contentDescription = app.appName,
-                modifier =
-                    Modifier
-                        .width(appConfig.appListStyle.iconSize.dp)
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(percent = appConfig.appListStyle.iconCornerRadius)),
+                modifier = Modifier.width(appConfig.appListStyle.iconSize.dp),
             )
         }
         Text(

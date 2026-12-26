@@ -16,6 +16,9 @@
     <string name="appearance">外观</string>
     <string name="keyboard_style">键盘样式</string>
     <string name="app_list_style">应用列表样式</string>
+    <string name="icon_pack">图标包</string>
+    <string name="default_icons">默认图标</string>
+    <string name="themed_icons">主题化图标</string>
     <string name="icon_size">图标大小</string>
     <string name="icon_horizon_padding">图标水平边距</string>
     <string name="icon_vertical_padding">图标垂直边距</string>

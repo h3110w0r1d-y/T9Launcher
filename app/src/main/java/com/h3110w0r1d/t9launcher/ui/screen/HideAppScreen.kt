@@ -1,15 +1,12 @@
 package com.h3110w0r1d.t9launcher.ui.screen
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -32,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
@@ -41,6 +37,7 @@ import com.h3110w0r1d.t9launcher.R
 import com.h3110w0r1d.t9launcher.data.config.LocalAppConfig
 import com.h3110w0r1d.t9launcher.model.LocalGlobalViewModel
 import com.h3110w0r1d.t9launcher.ui.LocalNavController
+import com.h3110w0r1d.t9launcher.ui.widget.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,14 +140,10 @@ fun HideAppScreen() {
             items(hideAppList.size) { i ->
                 ListItem(
                     leadingContent = {
-                        Image(
-                            bitmap = hideAppList[i].appIcon,
+                        AppIcon(
+                            icon = hideAppList[i].appIcon,
                             contentDescription = hideAppList[i].appName,
-                            modifier =
-                                Modifier
-                                    .width(44.dp)
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(percent = 26)),
+                            modifier = Modifier.width(44.dp),
                         )
                     },
                     headlineContent = { Text(hideAppList[i].appName) },

@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.h3110w0r1d.t9launcher.R
 import com.h3110w0r1d.t9launcher.data.config.AppListStyleConfig
 import com.h3110w0r1d.t9launcher.data.config.LocalAppConfig
+import com.h3110w0r1d.t9launcher.data.icon.THEMED_ICON_PACK
 import com.h3110w0r1d.t9launcher.model.LocalGlobalViewModel
 import com.h3110w0r1d.t9launcher.ui.LocalNavController
 import com.h3110w0r1d.t9launcher.ui.widget.AppItem
@@ -54,13 +56,19 @@ fun AppListStyleScreen() {
     val viewModel = LocalGlobalViewModel.current
     val apps by viewModel.searchResultAppList.collectAsState()
     val appConfig = LocalAppConfig.current
-    var isChanged by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
-    var previewAppListConfig by remember { mutableStateOf(appConfig.appListStyle) }
+    val initialStyle = remember { appConfig.appListStyle }
+    var previewAppListConfig by remember { mutableStateOf(initialStyle) }
+    val isChanged = previewAppListConfig != appConfig.appListStyle
+    val previewPack = previewAppListConfig.iconPack
+    val externalPack = previewPack.isNotEmpty() && previewPack != THEMED_ICON_PACK
     val scrollState = rememberScrollState()
 
-    LaunchedEffect(appConfig) {
-        previewAppListConfig = appConfig.appListStyle
+    // 在编辑期间卸载正在使用的图标包时，仅重置该选择，保留其他未保存的调整。
+    LaunchedEffect(appConfig.appListStyle.iconPack) {
+        if (previewPack == initialStyle.iconPack) {
+            previewAppListConfig = previewAppListConfig.copy(iconPack = appConfig.appListStyle.iconPack)
+        }
     }
 
     BackHandler(enabled = isChanged) {
@@ -92,7 +100,6 @@ fun AppListStyleScreen() {
                     IconButton(
                         onClick = {
                             previewAppListConfig = AppListStyleConfig()
-                            isChanged = true
                         },
                     ) {
                         Icon(Icons.Default.SettingsBackupRestore, contentDescription = null)
@@ -126,12 +133,14 @@ fun AppListStyleScreen() {
                         .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp),
             ) {
+                IconPackSetting(iconPack = previewPack) {
+                    previewAppListConfig = previewAppListConfig.copy(iconPack = it)
+                }
                 StyleSettingCard(title = stringResource(R.string.grid_columns)) {
                     Slider(
                         value = previewAppListConfig.gridColumns.toFloat(),
                         onValueChange = {
                             previewAppListConfig = previewAppListConfig.copy(gridColumns = it.toInt())
-                            isChanged = true
                         },
                         valueRange = 2f..10f,
                         steps = 7,
@@ -147,7 +156,6 @@ fun AppListStyleScreen() {
                         value = previewAppListConfig.appListHeight,
                         onValueChange = {
                             previewAppListConfig = previewAppListConfig.copy(appListHeight = it)
-                            isChanged = true
                         },
                         valueRange = 100f..500f,
                         modifier = Modifier.height(20.dp),
@@ -158,18 +166,23 @@ fun AppListStyleScreen() {
                         value = previewAppListConfig.iconSize,
                         onValueChange = {
                             previewAppListConfig = previewAppListConfig.copy(iconSize = it)
-                            isChanged = true
                         },
                         valueRange = 10f..100f,
                         modifier = Modifier.height(20.dp),
                     )
                 }
                 StyleSettingCard(title = stringResource(R.string.icon_corner_radius)) {
+                    // 第三方图标包默认保留原有轮廓，单独保存圆角以免影响系统图标。
+                    val radius = if (externalPack) previewAppListConfig.iconPackCornerRadius else previewAppListConfig.iconCornerRadius
                     Slider(
-                        value = previewAppListConfig.iconCornerRadius.toFloat(),
+                        value = radius.toFloat(),
                         onValueChange = {
-                            previewAppListConfig = previewAppListConfig.copy(iconCornerRadius = it.toInt())
-                            isChanged = true
+                            previewAppListConfig =
+                                if (externalPack) {
+                                    previewAppListConfig.copy(iconPackCornerRadius = it.toInt())
+                                } else {
+                                    previewAppListConfig.copy(iconCornerRadius = it.toInt())
+                                }
                         },
                         valueRange = 0f..50f,
                         modifier = Modifier.height(20.dp),
@@ -180,7 +193,6 @@ fun AppListStyleScreen() {
                         value = previewAppListConfig.appNameSize,
                         onValueChange = {
                             previewAppListConfig = previewAppListConfig.copy(appNameSize = it)
-                            isChanged = true
                         },
                         valueRange = 8f..16f,
                         modifier = Modifier.height(20.dp),
@@ -191,7 +203,6 @@ fun AppListStyleScreen() {
                         value = previewAppListConfig.iconHorizonPadding,
                         onValueChange = {
                             previewAppListConfig = previewAppListConfig.copy(iconHorizonPadding = it)
-                            isChanged = true
                         },
                         valueRange = 0f..20f,
                         modifier = Modifier.height(20.dp),
@@ -202,7 +213,6 @@ fun AppListStyleScreen() {
                         value = previewAppListConfig.iconVerticalPadding,
                         onValueChange = {
                             previewAppListConfig = previewAppListConfig.copy(iconVerticalPadding = it)
-                            isChanged = true
                         },
                         valueRange = 0f..20f,
                         modifier = Modifier.height(20.dp),
@@ -213,7 +223,6 @@ fun AppListStyleScreen() {
                         value = previewAppListConfig.rowSpacing,
                         onValueChange = {
                             previewAppListConfig = previewAppListConfig.copy(rowSpacing = it)
-                            isChanged = true
                         },
                         valueRange = 0f..20f,
                         modifier = Modifier.height(20.dp),
@@ -245,7 +254,18 @@ fun AppListStyleScreen() {
                                 Modifier
                                     .fillMaxSize(),
                         ) {
-                            items(apps.size) { AppItem(app = apps[it]) }
+                            items(apps.size, key = { apps[it].componentId() }) { index ->
+                                val app = apps[index]
+                                if (previewPack == appConfig.appListStyle.iconPack) {
+                                    AppItem(app = app)
+                                } else {
+                                    // 仅为预览区域加载待选图标，保存前不修改应用列表。
+                                    val icon by produceState(app.appIcon, app, previewPack) {
+                                        value = viewModel.loadPreviewIcon(app, previewPack)
+                                    }
+                                    AppItem(app = app, icon = icon)
+                                }
+                            }
                         }
                     }
                 }

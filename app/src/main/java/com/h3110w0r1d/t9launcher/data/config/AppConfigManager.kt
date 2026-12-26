@@ -23,6 +23,8 @@ import kotlinx.serialization.json.Json
  */
 private object ConfigKeys {
     // 应用列表样式键
+    val iconPack = stringPreferencesKey("icon_pack")
+    val iconPackCornerRadius = intPreferencesKey("icon_pack_corner_radius")
     val iconSize = floatPreferencesKey("icon_size")
     val iconHorizonPadding = floatPreferencesKey("icon_horizon_padding")
     val iconVerticalPadding = floatPreferencesKey("icon_vertical_padding")
@@ -74,6 +76,8 @@ class AppConfigManager(
                 AppConfig(
                     appListStyle =
                         AppListStyleConfig(
+                            iconPack = preferences[ConfigKeys.iconPack].orEmpty(),
+                            iconPackCornerRadius = preferences[ConfigKeys.iconPackCornerRadius] ?: 0,
                             iconSize = preferences[ConfigKeys.iconSize] ?: 50f,
                             iconHorizonPadding = preferences[ConfigKeys.iconHorizonPadding] ?: 10f,
                             iconVerticalPadding = preferences[ConfigKeys.iconVerticalPadding] ?: 10f,
@@ -137,6 +141,8 @@ class AppConfigManager(
 
     suspend fun updateAppListStyle(config: AppListStyleConfig) {
         dataStore.edit { preferences ->
+            preferences[ConfigKeys.iconPack] = config.iconPack
+            preferences[ConfigKeys.iconPackCornerRadius] = config.iconPackCornerRadius
             preferences[ConfigKeys.iconSize] = config.iconSize
             preferences[ConfigKeys.iconHorizonPadding] = config.iconHorizonPadding
             preferences[ConfigKeys.iconVerticalPadding] = config.iconVerticalPadding
@@ -145,6 +151,14 @@ class AppConfigManager(
             preferences[ConfigKeys.gridColumns] = config.gridColumns
             preferences[ConfigKeys.appListHeight] = config.appListHeight
             preferences[ConfigKeys.appNameSize] = config.appNameSize
+        }
+    }
+
+    suspend fun resetIconPackIfSelected(packageName: String) {
+        dataStore.edit { preferences ->
+            if (preferences[ConfigKeys.iconPack] == packageName) {
+                preferences.remove(ConfigKeys.iconPack)
+            }
         }
     }
 

@@ -7,13 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.core.net.toUri
+import com.h3110w0r1d.t9launcher.data.icon.IconBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -22,7 +22,7 @@ class AppInfo(
     val packageName: String,
     var appName: String,
     var startCount: Int,
-    var appIcon: ImageBitmap,
+    val appIcon: IconBitmap,
     var isSystemApp: Boolean,
     var searchData: List<List<String>>,
 ) {
@@ -117,4 +117,8 @@ class AppInfo(
     }
 
     fun componentId(): String = "$packageName/$className"
+
+    // 搜索会修改匹配区间，刷新图标和各个搜索会话都需要独立的匹配状态。
+    fun copy(appIcon: IconBitmap = this.appIcon): AppInfo =
+        AppInfo(className, packageName, appName, startCount, appIcon, isSystemApp, searchData)
 }

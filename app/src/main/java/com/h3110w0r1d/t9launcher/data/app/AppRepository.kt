@@ -1,21 +1,26 @@
 package com.h3110w0r1d.t9launcher.data.app
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.database.sqlite.transaction
+import com.h3110w0r1d.t9launcher.data.config.AppConfigManager
+import com.h3110w0r1d.t9launcher.data.icon.IconBitmap
 import com.h3110w0r1d.t9launcher.data.icon.IconManager
+import com.h3110w0r1d.t9launcher.data.icon.IconPackInfo
 import com.h3110w0r1d.t9launcher.utils.DBHelper
-import com.h3110w0r1d.t9launcher.utils.ImageUtil
 import com.h3110w0r1d.t9launcher.utils.PinyinUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.text.Collator
@@ -27,10 +32,12 @@ class AppRepository(
     private val dbHelper: DBHelper,
     private val pinyinUtil: PinyinUtil,
     private val iconManager: IconManager,
+    private val configManager: AppConfigManager,
 ) {
     private val table = "T_AppInfo"
     private val startRecordTable = "T_AppStartRecord"
     private val recentStartWindowMillis = 7L * 24 * 60 * 60 * 1000
+    private val updateMutex = Mutex()
 
     private val _appList = MutableStateFlow<List<AppInfo>>(listOf())
     val appList: StateFlow<List<AppInfo>> = _appList.asStateFlow()
@@ -40,6 +47,54 @@ class AppRepository(
 
     // 排序相关
     private val collator: Collator = Collator.getInstance(Locale.CHINA)
+
+    // 主页、悬浮窗和安装广播共用同一份列表和图标文件，避免并发刷新覆盖新图标。
+    private suspend fun updateData(block: suspend () -> Unit) =
+        withContext(Dispatchers.IO) { updateMutex.withLock { block() } }
+
+    suspend fun loadIconPacks(): List<IconPackInfo> = withContext(Dispatchers.IO) { iconManager.installedPacks() }
+
+    suspend fun loadPreviewIcon(app: AppInfo, iconPack: String): IconBitmap =
+        withContext(Dispatchers.IO) {
+            iconManager.previewIcon(ComponentName(app.packageName, app.className), iconPack)
+        }
+
+    private suspend fun selectIconPack(force: Boolean = false): Boolean {
+        val name = configManager.appConfig.first { it.isConfigInitialized }.appListStyle.iconPack
+        val changed = iconManager.selectPack(name, force)
+        if (iconManager.selectedPack != name) configManager.resetIconPackIfSelected(name)
+        return changed
+    }
+
+    private fun loadComponentIcon(packageName: String, className: String): IconBitmap {
+        val pm = context.packageManager
+        val updatedAt = try {
+            pm.getPackageInfo(packageName, 0).lastUpdateTime
+        } catch (_: PackageManager.NameNotFoundException) {
+            0L
+        }
+        return iconManager.loadIcon("$packageName/$className", updatedAt) {
+            pm.getActivityIcon(ComponentName(packageName, className))
+        }
+    }
+
+    // 只换图标时复用拼音和启动记录，全部准备好再替换搜索和快捷键的数据。
+    private fun publishApps(apps: List<AppInfo>, reloadIcons: Boolean = false) {
+        val result = if (reloadIcons) {
+            apps.map { app -> app.copy(loadComponentIcon(app.packageName, app.className)) }
+        } else {
+            apps
+        }
+        _appMap.value = result.associateByTo(HashMap()) { it.componentId() }
+        _appList.value = sortAppList(result)
+    }
+
+    suspend fun refreshIconsIfNeeded() = updateData {
+        if (_appList.value.isNotEmpty() && selectIconPack()) {
+            publishApps(_appList.value, reloadIcons = true)
+            iconManager.saveIconsToFile()
+        }
+    }
 
     /**
      * 对应用列表进行排序
@@ -100,7 +155,7 @@ class AppRepository(
         iconManager.deleteIcon(packageName, className)
     }
 
-    private fun insertOrUpdate(insertOrUpdateList: MutableList<List<Any>>) {
+    private fun insertOrUpdate(insertOrUpdateList: List<List<Any>>) {
         val db = dbHelper.writableDatabase
         val upsertSql = (
             "INSERT INTO $table (" +
@@ -140,28 +195,17 @@ class AppRepository(
      * @param resolveInfo 要处理的resolveInfo
      * @param packageManager PackageManager实例
      * @param startCounts 启动次数映射，用于获取现有应用近7天的启动次数
-     * @param updateIcon 是否更新图标
-     * @param skipExisting 是否跳过已存在的应用（用于addApp场景）
-     * @param currentAppMap 当前应用映射，用于检查应用是否已存在
      * @return 处理结果，包含AppInfo和数据库插入数据，如果跳过则返回null
      */
     private fun processResolveInfo(
         resolveInfo: ResolveInfo,
         packageManager: PackageManager,
         startCounts: Map<String, Int>,
-        updateIcon: Boolean = false,
-        skipExisting: Boolean = false,
-        currentAppMap: HashMap<String, AppInfo>? = null,
     ): ProcessResult? {
         val activityInfo = resolveInfo.activityInfo
         val packageName = activityInfo.packageName
         val className = activityInfo.name
         val componentId = "$packageName/$className"
-
-        // 如果设置了跳过已存在的应用，则检查并跳过
-        if (skipExisting && currentAppMap?.containsKey(componentId) == true) {
-            return null
-        }
 
         val packageInfo: PackageInfo
         try {
@@ -172,12 +216,8 @@ class AppRepository(
         }
 
         val appName = resolveInfo.loadLabel(packageManager).toString()
-        var appIcon = iconManager.getIcon(componentId)?.asImageBitmap()
-        if (updateIcon || appIcon == null) {
-            val iconDrawable = resolveInfo.loadIcon(packageManager)
-            val iconBitmap = ImageUtil.drawable2IconBitmap(iconDrawable)
-            iconManager.addIcon(componentId, iconBitmap)
-            appIcon = iconBitmap.asImageBitmap()
+        val appIcon = iconManager.loadIcon(componentId, packageInfo.lastUpdateTime) {
+            resolveInfo.loadIcon(packageManager)
         }
 
         val searchData = pinyinUtil.getPinYin(appName)
@@ -219,16 +259,12 @@ class AppRepository(
         val insertData: List<Any>,
     )
 
-    suspend fun loadAllApps() {
-        if (_appList.value.isNotEmpty()) {
-            return
-        }
-
-        return withContext(Dispatchers.IO) {
+    suspend fun loadAllApps() =
+        updateData {
+            if (_appList.value.isNotEmpty()) return@updateData
             pruneOldStartRecords()
-            iconManager.loadAllIcons()
+            selectIconPack()
             val result = mutableListOf<AppInfo>()
-            val resultMap = HashMap<String, AppInfo>()
             val startCounts = queryRecentStartCounts()
             val cursor = dbHelper.readableDatabase.rawQuery(
                 "SELECT className, packageName, appName, isSystemApp, searchData FROM $table",
@@ -243,11 +279,7 @@ class AppRepository(
                 val startCount = startCounts[componentId] ?: 0
                 val isSystemApp = cursor.getInt(3) == 1
                 val searchDataJson = cursor.getString(4)
-                val iconBitmap = iconManager.getIcon(componentId)
-                if (iconBitmap == null) {
-                    continue
-                }
-                val appIcon = iconBitmap.asImageBitmap()
+                val appIcon = iconManager.cachedIcon(componentId) ?: loadComponentIcon(packageName, className)
                 var searchData: List<List<String>>
                 try {
                     searchData = Json.decodeFromString<List<List<String>>>(searchDataJson)
@@ -265,25 +297,18 @@ class AppRepository(
                         isSystemApp,
                         searchData,
                     )
-                resultMap[componentId] = appInfo
                 result.add(appInfo)
             }
             cursor.close()
 
-            // 对应用列表进行排序
-            val sortedResult = sortAppList(result)
-
-            // 更新缓存和StateFlow
-            _appList.value = sortedResult
-            _appMap.value = resultMap
+            publishApps(result)
         }
-    }
 
     suspend fun refreshRecentStartCounts() =
-        withContext(Dispatchers.IO) {
+        updateData {
             val currentAppList = _appList.value
             if (currentAppList.isEmpty()) {
-                return@withContext
+                return@updateData
             }
 
             pruneOldStartRecords()
@@ -296,9 +321,10 @@ class AppRepository(
         }
 
     suspend fun updateAppInfo(updateIcon: Boolean = false) =
-        withContext(Dispatchers.IO) {
+        updateData {
+            selectIconPack(force = updateIcon)
             pruneOldStartRecords()
-            val componentIds = mutableListOf<String>()
+            val componentIds = mutableSetOf<String>()
             val packageManager = context.packageManager
             val resolveInfoList =
                 packageManager.queryIntentActivities(
@@ -332,38 +358,13 @@ class AppRepository(
                 deleteApp(name[0], name[1])
             }
 
-            val result = mutableListOf<AppInfo>()
-            val resultMap = HashMap<String, AppInfo>()
-            val insertOrUpdateList = mutableListOf<List<Any>>()
-            for (resolveInfo in resolveInfoList) {
-                val processResult =
-                    processResolveInfo(
-                        resolveInfo = resolveInfo,
-                        packageManager = packageManager,
-                        startCounts = startCounts,
-                        updateIcon = updateIcon,
-                    )
-
-                if (processResult != null) {
-                    val componentId =
-                        "${resolveInfo.activityInfo.packageName}/${resolveInfo.activityInfo.name}"
-                    insertOrUpdateList.add(processResult.insertData)
-                    resultMap[componentId] = processResult.appInfo
-                    result.add(processResult.appInfo)
-                }
-            }
-            // 对应用列表进行排序
-            val sortedResult = sortAppList(result)
-
-            // 更新StateFlow
-            _appList.value = sortedResult
-            _appMap.value = resultMap
-
-            insertOrUpdate(insertOrUpdateList)
+            val result = resolveInfoList.mapNotNull { processResolveInfo(it, packageManager, startCounts) }
+            publishApps(result.map { it.appInfo })
+            insertOrUpdate(result.map { it.insertData })
             iconManager.saveIconsToFile()
         }
 
-    fun updateStartCount(app: AppInfo) {
+    fun recordStart(app: AppInfo) {
         val packageName = app.packageName
         val className = app.className
         val db = dbHelper.writableDatabase
@@ -376,172 +377,32 @@ class AppRepository(
                     System.currentTimeMillis(),
                 ),
             )
-            app.startCount += 1
-            _appList.value = sortAppList(_appList.value)
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
-    /**
-     * 添加新安装的应用
-     */
-    suspend fun addApp(packageName: String?) {
-        if (packageName.isNullOrEmpty()) return
+    // 以系统当前的启动入口为准，统一处理安装、更新、卸载及更新后入口变更。
+    suspend fun syncPackage(packageName: String) = updateData {
+        // 图标包可以没有启动入口，必须先检查当前图标来源是否变化。
+        if (_appList.value.isEmpty()) return@updateData
+        val packChanged = selectIconPack(force = packageName == iconManager.selectedPack)
 
-        withContext(Dispatchers.IO) {
-            try {
-                val packageManager = context.packageManager
-
-                // 查询该包的所有启动器活动
-                val intent =
-                    Intent(Intent.ACTION_MAIN, null).apply {
-                        addCategory(Intent.CATEGORY_LAUNCHER)
-                        setPackage(packageName)
-                    }
-                val resolveInfoList = packageManager.queryIntentActivities(intent, 0)
-
-                val insertOrUpdateList = mutableListOf<List<Any>>()
-                val newApps = mutableListOf<AppInfo>()
-                val startCounts = queryRecentStartCounts(packageName)
-                val currentAppMap = _appMap.value.toMutableMap()
-
-                for (resolveInfo in resolveInfoList) {
-                    val processResult =
-                        processResolveInfo(
-                            resolveInfo = resolveInfo,
-                            packageManager = packageManager,
-                            startCounts = startCounts,
-                            updateIcon = true,
-                            skipExisting = true,
-                            currentAppMap = HashMap(currentAppMap),
-                        )
-
-                    if (processResult != null) {
-                        val componentId =
-                            "${resolveInfo.activityInfo.packageName}/${resolveInfo.activityInfo.name}"
-                        insertOrUpdateList.add(processResult.insertData)
-                        currentAppMap[componentId] = processResult.appInfo
-                        newApps.add(processResult.appInfo)
-                    }
-                }
-
-                if (insertOrUpdateList.isNotEmpty()) {
-                    // 更新应用列表
-                    val currentAppList = _appList.value.toMutableList()
-                    currentAppList.addAll(newApps)
-                    val sortedResult = sortAppList(currentAppList)
-
-                    _appList.value = sortedResult
-                    _appMap.value = HashMap(currentAppMap)
-
-                    insertOrUpdate(insertOrUpdateList)
-                    iconManager.saveIconsToFile()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
+        val activities = pm.queryIntentActivities(intent, 0)
+        val startCounts = queryRecentStartCounts(packageName)
+        val updated = activities.mapNotNull { processResolveInfo(it, pm, startCounts) }
+        val oldApps = _appList.value.filter { it.packageName == packageName }
+        val newIds = updated.map { it.appInfo.componentId() }.toSet()
+        for (app in oldApps) {
+            if (app.componentId() !in newIds) deleteApp(packageName, app.className)
         }
-    }
-
-    /**
-     * 移除已卸载的应用
-     */
-    suspend fun removeApp(packageName: String?) {
-        if (packageName.isNullOrEmpty()) return
-
-        withContext(Dispatchers.IO) {
-            try {
-                val currentAppList = _appList.value.toMutableList()
-                val currentAppMap = _appMap.value.toMutableMap()
-                val appsToRemove = mutableListOf<AppInfo>()
-
-                // 查找需要移除的应用
-                for (app in currentAppList) {
-                    if (app.packageName == packageName) {
-                        appsToRemove.add(app)
-                        currentAppMap.remove(app.componentId())
-                        deleteApp(app.packageName, app.className)
-                    }
-                }
-
-                // 从列表中移除
-                currentAppList.removeAll(appsToRemove)
-
-                if (appsToRemove.isNotEmpty()) {
-                    _appList.value = currentAppList
-                    _appMap.value = HashMap(currentAppMap)
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+        if (updated.isNotEmpty()) insertOrUpdate(updated.map { it.insertData })
+        if (packChanged || oldApps.isNotEmpty() || updated.isNotEmpty()) {
+            val apps = _appList.value.filterNot { it.packageName == packageName } + updated.map { it.appInfo }
+            publishApps(apps, reloadIcons = packChanged)
         }
-    }
-
-    /**
-     * 更新被替换的应用
-     */
-    suspend fun updateApp(packageName: String?) {
-        if (packageName.isNullOrEmpty()) return
-
-        withContext(Dispatchers.IO) {
-            try {
-                val packageManager = context.packageManager
-
-                // 查询该包的所有启动器活动
-                val intent =
-                    Intent(Intent.ACTION_MAIN, null).apply {
-                        addCategory(Intent.CATEGORY_LAUNCHER)
-                        setPackage(packageName)
-                    }
-                val resolveInfoList = packageManager.queryIntentActivities(intent, 0)
-
-                val insertOrUpdateList = mutableListOf<List<Any>>()
-                val updatedApps = mutableListOf<AppInfo>()
-                val currentAppMap = _appMap.value.toMutableMap()
-                val currentAppList = _appList.value.toMutableList()
-
-                // 先移除旧的应用信息
-                val appsToRemove = currentAppList.filter { it.packageName == packageName }
-                val startCounts = queryRecentStartCounts(packageName)
-                currentAppList.removeAll(appsToRemove)
-                for (app in appsToRemove) {
-                    currentAppMap.remove("${app.packageName}/${app.className}")
-                }
-
-                // 添加更新后的应用信息
-                for (resolveInfo in resolveInfoList) {
-                    val processResult =
-                        processResolveInfo(
-                            resolveInfo = resolveInfo,
-                            packageManager = packageManager,
-                            startCounts = startCounts,
-                            updateIcon = true,
-                        )
-
-                    if (processResult != null) {
-                        val componentId =
-                            "${resolveInfo.activityInfo.packageName}/${resolveInfo.activityInfo.name}"
-                        insertOrUpdateList.add(processResult.insertData)
-                        currentAppMap[componentId] = processResult.appInfo
-                        updatedApps.add(processResult.appInfo)
-                    }
-                }
-
-                if (insertOrUpdateList.isNotEmpty()) {
-                    insertOrUpdate(insertOrUpdateList)
-                    iconManager.saveIconsToFile()
-
-                    // 更新应用列表
-                    currentAppList.addAll(updatedApps)
-                    val sortedResult = sortAppList(currentAppList)
-
-                    _appList.value = sortedResult
-                    _appMap.value = HashMap(currentAppMap)
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
+        iconManager.saveIconsToFile()
     }
 }

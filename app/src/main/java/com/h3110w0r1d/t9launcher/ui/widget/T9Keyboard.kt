@@ -1,6 +1,5 @@
 package com.h3110w0r1d.t9launcher.ui.widget
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -163,15 +160,13 @@ fun T9Button(
                     val componentId = appConfig.shortcutConfig[text.toInt() - 1]
                     val appInfo = appMap[componentId]
                     if (appInfo != null) {
-                        Image(
-                            bitmap = appInfo.appIcon,
+                        AppIcon(
+                            icon = appInfo.appIcon,
                             contentDescription = appInfo.appName,
                             modifier =
                                 Modifier
                                     .width(appConfig.keyboardStyle.keyboardQSIconSize.dp)
-                                    .aspectRatio(1f)
                                     .alpha(appConfig.keyboardStyle.keyboardQSIconAlpha)
-                                    .clip(RoundedCornerShape(percent = appConfig.appListStyle.iconCornerRadius))
                                     .align(Alignment.Center),
                         )
                     }

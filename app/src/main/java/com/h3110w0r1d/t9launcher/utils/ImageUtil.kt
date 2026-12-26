@@ -2,23 +2,32 @@ package com.h3110w0r1d.t9launcher.utils
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.createBitmap
-import kotlin.math.min
+import kotlin.math.roundToInt
 
 object ImageUtil {
-    fun drawable2IconBitmap(drawable: Drawable): Bitmap {
-        // 获取 drawable 长宽
-        val width = min(drawable.intrinsicWidth, 512)
-        val height = min(drawable.intrinsicHeight, 512)
-        drawable.setBounds(-1, -1, width - 1, height - 1)
-        // 创建bitmap
-        val bitmap = createBitmap(width - 2, height - 2, Bitmap.Config.RGB_565)
-        // 创建bitmap画布
+    fun monochromeBitmap(icon: AdaptiveIconDrawable, layer: Drawable, size: Int): Bitmap {
+        // 让系统计算图层的安全区，单独绘制单色层。直接绘制父图标会填充不透明的黑底。
+        icon.setBounds(0, 0, size, size)
+        val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(-0x1) // 白色背景
-        // 将drawable 内容画到画布中
-        drawable.draw(canvas)
+        canvas.clipPath(icon.iconMask)
+        layer.draw(canvas)
+        return bitmap
+    }
+
+    fun drawable2IconBitmap(drawable: Drawable, size: Int): Bitmap {
+        // 保留透明边缘和自适应图标的系统遮罩，避免异形图标出现白底。
+        val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: size
+        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: size
+        val scale = size.toFloat() / maxOf(width, height)
+        val x = ((size - width * scale) / 2).roundToInt()
+        val y = ((size - height * scale) / 2).roundToInt()
+        drawable.setBounds(x, y, size - x, size - y)
+        drawable.draw(Canvas(bitmap))
         return bitmap
     }
 }

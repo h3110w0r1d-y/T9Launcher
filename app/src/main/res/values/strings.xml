@@ -15,6 +15,9 @@
     <string name="appearance">Appearance</string>
     <string name="keyboard_style">Keyboard Style</string>
     <string name="app_list_style">App List Style</string>
+    <string name="icon_pack">Icon Pack</string>
+    <string name="default_icons">Default Icons</string>
+    <string name="themed_icons">Themed Icons</string>
     <string name="icon_size">Icon Size</string>
     <string name="icon_horizon_padding">Icon Horizon Padding</string>
     <string name="icon_vertical_padding">Icon Vertical Padding</string>
