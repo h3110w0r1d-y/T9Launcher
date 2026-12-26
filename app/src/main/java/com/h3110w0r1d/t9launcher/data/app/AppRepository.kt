@@ -6,7 +6,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
-import android.database.Cursor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.database.sqlite.transaction
 import com.h3110w0r1d.t9launcher.data.icon.IconManager
@@ -65,45 +64,26 @@ class AppRepository(
         )
     }
 
-    private fun queryAllApps(): Cursor {
-        val db = dbHelper.readableDatabase
-
-        return db.rawQuery(
-            """
-            SELECT
-                app.className,
-                app.packageName,
-                app.appName,
-                COALESCE(recent.recentStartCount, 0) AS recentStartCount,
-                app.isSystemApp,
-                app.searchData
-            FROM $table app
-            LEFT JOIN (
-                SELECT className, packageName, COUNT(*) AS recentStartCount
-                FROM $startRecordTable
-                WHERE startedAt >= ?
-                GROUP BY className, packageName
-            ) recent
-                ON app.className = recent.className
-                AND app.packageName = recent.packageName
-            ORDER BY recentStartCount DESC
-            """.trimIndent(),
-            arrayOf(recentStartCutoff().toString()),
-        )
-    }
-
-    private fun queryRecentStartCounts(): Cursor {
-        val db = dbHelper.readableDatabase
-
-        return db.rawQuery(
+    // 直接按启动组件统计，应用更新或重装时即使应用表中已没有旧条目，也能恢复近 7 天的次数。
+    private fun queryRecentStartCounts(packageName: String? = null): Map<String, Int> {
+        val cutoff = recentStartCutoff().toString()
+        val packageFilter = if (packageName == null) "" else "AND packageName = ?"
+        val args = if (packageName == null) arrayOf(cutoff) else arrayOf(cutoff, packageName)
+        val counts = HashMap<String, Int>()
+        dbHelper.readableDatabase.rawQuery(
             """
             SELECT className, packageName, COUNT(*) AS recentStartCount
             FROM $startRecordTable
-            WHERE startedAt >= ?
+            WHERE startedAt >= ? $packageFilter
             GROUP BY className, packageName
             """.trimIndent(),
-            arrayOf(recentStartCutoff().toString()),
-        )
+            args,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                counts["${cursor.getString(1)}/${cursor.getString(0)}"] = cursor.getInt(2)
+            }
+        }
+        return counts
     }
 
     private fun deleteApp(
@@ -116,11 +96,7 @@ class AppRepository(
             "packageName = ? AND className = ?",
             arrayOf(packageName, className),
         )
-        db.delete(
-            startRecordTable,
-            "packageName = ? AND className = ?",
-            arrayOf(packageName, className),
-        )
+        // 卸载只清理应用信息和图标，启动记录统一由 7 天滚动窗口清理。
         iconManager.deleteIcon(packageName, className)
     }
 
@@ -165,7 +141,6 @@ class AppRepository(
      * @param packageManager PackageManager实例
      * @param startCounts 启动次数映射，用于获取现有应用近7天的启动次数
      * @param updateIcon 是否更新图标
-     * @param defaultStartCount 默认启动次数（用于新应用或更新应用）
      * @param skipExisting 是否跳过已存在的应用（用于addApp场景）
      * @param currentAppMap 当前应用映射，用于检查应用是否已存在
      * @return 处理结果，包含AppInfo和数据库插入数据，如果跳过则返回null
@@ -173,9 +148,8 @@ class AppRepository(
     private fun processResolveInfo(
         resolveInfo: ResolveInfo,
         packageManager: PackageManager,
-        startCounts: HashMap<String, Int>? = null,
+        startCounts: Map<String, Int>,
         updateIcon: Boolean = false,
-        defaultStartCount: Int = 0,
         skipExisting: Boolean = false,
         currentAppMap: HashMap<String, AppInfo>? = null,
     ): ProcessResult? {
@@ -212,7 +186,7 @@ class AppRepository(
         val searchDataJson = Json.encodeToString<List<List<String>>>(searchData)
 
         // 确定启动次数
-        val startCount = startCounts?.get(componentId) ?: defaultStartCount
+        val startCount = startCounts[componentId] ?: 0
 
         val appInfo =
             AppInfo(
@@ -255,16 +229,20 @@ class AppRepository(
             iconManager.loadAllIcons()
             val result = mutableListOf<AppInfo>()
             val resultMap = HashMap<String, AppInfo>()
-            val cursor = queryAllApps()
+            val startCounts = queryRecentStartCounts()
+            val cursor = dbHelper.readableDatabase.rawQuery(
+                "SELECT className, packageName, appName, isSystemApp, searchData FROM $table",
+                null,
+            )
 
             while (cursor.moveToNext()) {
                 val className = cursor.getString(0)
                 val packageName = cursor.getString(1)
                 val componentId = "$packageName/$className"
                 val appName = cursor.getString(2)
-                val startCount = cursor.getInt(3)
-                val isSystemApp = cursor.getInt(4) == 1
-                val searchDataJson = cursor.getString(5)
+                val startCount = startCounts[componentId] ?: 0
+                val isSystemApp = cursor.getInt(3) == 1
+                val searchDataJson = cursor.getString(4)
                 val iconBitmap = iconManager.getIcon(componentId)
                 if (iconBitmap == null) {
                     continue
@@ -309,15 +287,7 @@ class AppRepository(
             }
 
             pruneOldStartRecords()
-            val recentStartCounts = HashMap<String, Int>()
-            val cursor = queryRecentStartCounts()
-            while (cursor.moveToNext()) {
-                val className = cursor.getString(0)
-                val packageName = cursor.getString(1)
-                val componentId = "$packageName/$className"
-                recentStartCounts[componentId] = cursor.getInt(2)
-            }
-            cursor.close()
+            val recentStartCounts = queryRecentStartCounts()
 
             currentAppList.forEach { app ->
                 app.startCount = recentStartCounts[app.componentId()] ?: 0
@@ -343,14 +313,13 @@ class AppRepository(
                 val componentId = "${activityInfo.packageName}/${activityInfo.name}"
                 componentIds.add(componentId)
             }
-            val cursor = queryAllApps()
+            val cursor = dbHelper.readableDatabase.rawQuery("SELECT className, packageName FROM $table", null)
             val needRemove = mutableListOf<Array<String>>()
-            val startCounts: HashMap<String, Int> = HashMap()
+            val startCounts = queryRecentStartCounts()
             while (cursor.moveToNext()) {
                 val className = cursor.getString(0)
                 val packageName = cursor.getString(1)
                 val componentId = "$packageName/$className"
-                startCounts[componentId] = cursor.getInt(3)
                 if (!componentIds.contains(componentId)) {
                     needRemove.add(arrayOf(packageName, className))
                     continue
@@ -373,7 +342,6 @@ class AppRepository(
                         packageManager = packageManager,
                         startCounts = startCounts,
                         updateIcon = updateIcon,
-                        defaultStartCount = 0,
                     )
 
                 if (processResult != null) {
@@ -435,6 +403,7 @@ class AppRepository(
 
                 val insertOrUpdateList = mutableListOf<List<Any>>()
                 val newApps = mutableListOf<AppInfo>()
+                val startCounts = queryRecentStartCounts(packageName)
                 val currentAppMap = _appMap.value.toMutableMap()
 
                 for (resolveInfo in resolveInfoList) {
@@ -442,8 +411,8 @@ class AppRepository(
                         processResolveInfo(
                             resolveInfo = resolveInfo,
                             packageManager = packageManager,
+                            startCounts = startCounts,
                             updateIcon = true,
-                            defaultStartCount = 0,
                             skipExisting = true,
                             currentAppMap = HashMap(currentAppMap),
                         )
@@ -534,12 +503,7 @@ class AppRepository(
 
                 // 先移除旧的应用信息
                 val appsToRemove = currentAppList.filter { it.packageName == packageName }
-                val startCounts =
-                    HashMap<String, Int>().apply {
-                        appsToRemove.forEach { app ->
-                            put(app.componentId(), app.startCount)
-                        }
-                    }
+                val startCounts = queryRecentStartCounts(packageName)
                 currentAppList.removeAll(appsToRemove)
                 for (app in appsToRemove) {
                     currentAppMap.remove("${app.packageName}/${app.className}")
@@ -553,7 +517,6 @@ class AppRepository(
                             packageManager = packageManager,
                             startCounts = startCounts,
                             updateIcon = true,
-                            defaultStartCount = 0,
                         )
 
                     if (processResult != null) {

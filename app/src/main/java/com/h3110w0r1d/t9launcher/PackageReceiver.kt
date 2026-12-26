@@ -26,6 +26,8 @@ class PackageReceiver : BroadcastReceiver() {
     ) {
         val packageName = intent.data?.schemeSpecificPart
         val action = intent.action
+        // 覆盖安装会先移除再添加，等替换完成后统一更新，避免临时删除应用。
+        if (action != Intent.ACTION_PACKAGE_REPLACED && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
 
         // 在IO线程中异步执行数据更新，避免阻塞主线程
         receiverScope.launch {
