@@ -48,6 +48,9 @@ fun AppNavigation(openSettings: Boolean = false, onSettingsOpened: () -> Unit = 
             durationMillis = StiffnessMediumLow.toInt(),
             easing = FastOutSlowInEasing,
         )
+    // 预测返回默认使用淡入和缩放，显式复用按钮的滑动转场，让手势松开时保持连贯。
+    val popEnter = slideInHorizontally(animationSpec) { fullWidth -> -fullWidth / 2 }
+    val popExit = slideOutHorizontally(animationSpec) { fullWidth -> fullWidth }
 
     CompositionLocalProvider(LocalNavController provides navController) {
         NavHost(
@@ -65,18 +68,10 @@ fun AppNavigation(openSettings: Boolean = false, onSettingsOpened: () -> Unit = 
                     targetOffsetX = { fullWidth -> -fullWidth / 2 },
                 )
             },
-            popEnterTransition = {
-                slideInHorizontally(
-                    animationSpec = animationSpec,
-                    initialOffsetX = { fullWidth -> -fullWidth / 2 },
-                )
-            },
-            popExitTransition = {
-                slideOutHorizontally(
-                    animationSpec = animationSpec,
-                    targetOffsetX = { fullWidth -> fullWidth },
-                )
-            },
+            popEnterTransition = { popEnter },
+            popExitTransition = { popExit },
+            predictivePopEnterTransition = { popEnter },
+            predictivePopExitTransition = { popExit },
         ) {
             composable("home") { HomeScreen() }
             composable("setting") { SettingScreen() }
